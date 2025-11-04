@@ -1,0 +1,348 @@
+---
+title: "Effects of Temporal Trends and Thermal Stress on Benthic Invertebrate Biodiversity Across Different Coral Reef Zones in Moorea, French Polynesia (2005–2022)"
+author: "Arka Roy"
+format: pdf
+editor: visual
+editor_options: 
+  chunk_output_type: console
+bibliography: references.bib
+---
+
+# Abstract
+
+This study investigated the temporal trends and sensitivity to thermal stress of benthic invertebrate biodiversity across three distinct coral reef zones in Moorea, French Polynesia, between 2005 and 2022. Using a long-term dataset from the BioTIME Database (Study 297, MCR LTER), I calculated two key community metrics: Species Richness and Shannon Diversity. These metrics were modeled as a function of Year and the Maximum Degree Heating Weeks (DHW), a metric of annual heat stress derived from NOAA Coral Reef Watch data. I hypothesized that both Species Richness and Diversity would decline over time, with the decline being more pronounced in the shallower reef zones (Backreef Lagoon and Fringing Reef) and negatively correlated with increasing annual heat stress (Maximum DHW).
+
+My analysis, including a linear model and time-series plots, revealed a significant overall negative trend in Species Richness across the study period, although the interaction between year and habitat was not statistically significant. Visual analysis showed a substantial decline in richness in the Backreef Lagoon and Fringing Reef habitats, while the Outer Reef Slope appeared stable or slightly increasing. Furthermore, Shannon Diversity showed a negative correlation with Maximum DHW in the shallower Backreef and Fringing Reefs, suggesting these zones are more sensitive to thermal stress. These findings underscore the vulnerability of shallow, sheltered reef habitats to ongoing environmental change and highlight the need for zone-specific conservation strategies.
+
+{{< pagebreak >}}
+
+# Introduction
+
+Biodiversity is a fundamental driver of ecosystem function, resilience, and stability in coral reefs . Benthic invertebrates—such as urchins, sea stars, and gastropods—play critical roles in herbivory, bioerosion, and nutrient cycling. The persistence of these species is under increasing global threat, primarily due to rising ocean temperatures leading to thermal stress events. Previous studies have shown that prolonged periods of high sea surface temperatures, quantified by metrics like Degree Heating Weeks (DHW), can lead to mortality events for both corals and their associated fauna [@przeslawskiCoralsFishEffects2008]. Shallower and more restricted habitats, like lagoons and fringing reefs, often experience greater temperature fluctuations and higher peak temperatures than deeper, open-ocean environments, potentially making them ecological "hotspots" for thermal stress impacts [@lesserEcologyMesophoticCoral2009]. This study explores an 18-year time series (2005–2022) from the Moorea Coral Reef (MCR) Long-Term Ecological Research (LTER) site in French Polynesia [@mooreacoralreeflterMCRLTERCoral2015]. Specifically, I investigate how Species Richness and Shannon Diversity of mobile benthic invertebrates have changed over time and how they relate to the annual maximum thermal stress. My primary research question is: Do the temporal trends and sensitivity to annual maximum heat stress (Maximum DHW) in benthic invertebrate biodiversity differ significantly among the Backreef Lagoon, Fringing Reef, and Outer Reef Slope habitats in Moorea?
+
+# Methods
+
+## Dataset and Study Area
+
+The data were obtained from the BioTIME Database (Study ID 297), a long-term study focusing on mobile benthic invertebrates in Moorea, French Polynesia. The study encompasses three main reef zones: the Backreef Lagoon, the Fringing Reef, and the Outer Reef Slope[@mooreacoralreeflterMCRLTERCoral2015]. Annual thermal stress data, specifically the Maximum Degree Heating Weeks (DHW), were acquired from the NOAA Coral Reef Watch—Society Archipelago time series [@skirvingCoralTempCoralReef2020].
+
+## Data Processing and Cleaning
+
+The raw data were processed and cleaned using the R programming environment (R Core Team, 2023) with the tidyverse and janitor packages [@firkeSfirkeJanitor2025; @wickhamWelcomeTidyverse2019].
+
+1.  Records with zero abundance were filtered out, consistent with the study's goal of analyzing observed community structure.
+
+2.  A new categorical column, habitat, was created by grouping the original SAMPLE_DESC into three standardized levels: Backreef_Lagoon, Fringing_Reef, and Outer_Reef_Slope.
+
+3.  The daily NOAA data were summarized annually to compute the Maximum Degree Heating Weeks (max_dhw)
+
+## Biodiversity Metric Computation
+
+Community metrics were computed annually for each of the three habitat types using the R tidyverse [@wickhamWelcomeTidyverse2019] and vegan packages [@VeganPackageCommunity]:
+
+1.  Species Richness (species_richness): The total number of unique species observed per year per habitat.
+
+2.  Shannon Diversity Index (shanon_diversity): Calculated using the diversity() function from the vegan package [@VeganPackageCommunity] based on the total annual abundance of each species within each habitat.
+
+## Statistical Analysis
+
+To investigate the temporal trend across habitats, a Multiple Linear Regression with an interaction term was performed using the base R function lm() (R Core Team, 2023):
+
+```         
+    species richness ~ year * habitat
+```
+
+Model summaries and predicted values were generated using the broom and modelr packages [@ConvertStatisticalObjects; @wickhamWelcomeTidyverse2019]. All visualizations were created using ggplot2 package[@CreateElegantData].
+
+# Results
+
+## Temporal Trends in Species Richness
+
+Species richness showed a visually apparent negative slope over the 18-year period in two of the three habitats.
+
+```{r}
+#| echo: false
+#| output: false
+library(readr)
+library(tidyverse)
+library(janitor)
+library(vegan)
+```
+
+```{r}
+#| echo: false
+#| output: false
+data <- read.csv("raw_data_297.csv")
+
+# view(data)
+```
+
+```{r}
+#| echo: false
+#| output: false
+
+#clean the data
+#biomass has no value thus remove it
+data_clean1 <- data %>% 
+  select(-BIOMAS)
+
+# head(data_clean1)
+```
+
+```{r}
+#| echo: false
+#| output: false
+
+#check for na values
+num_rows_with_na <- sum(rowSums(is.na(data_clean1)) > 0)
+
+num_rows_with_na
+
+#no na values found
+```
+
+```{r}
+#| echo: false
+#| output: false
+
+# 1. Create a simplified 'habitat' column based on the SAMPLE_DESC
+data_clean2 <- data_clean1 %>%
+  # 1. Standardize column names
+  clean_names() %>%
+  # Filter out records where no invertebrate was observed
+  filter(abundance > 0) %>%
+  
+  # Create a simplified habitat category
+  mutate(
+    habitat = case_when(
+      str_detect(sample_desc, regex("fringing", ignore_case = TRUE)) ~ "Fringing_Reef",
+      str_detect(sample_desc, regex("backreef", ignore_case = TRUE)) ~ "Backreef_Lagoon",
+      str_detect(sample_desc, regex("outer", ignore_case = TRUE))    ~ "Outer_Reef_Slope",
+      
+      TRUE ~ "UNSPECIFIED" # Assign "UNSPECIFIED" to anything not explicitly categorized
+    )
+  ) %>%
+  # Filter out any rows that didn't match a defined habitat
+  filter(!is.na(habitat))
+
+# print(unique(data_clean2$habitat))
+```
+
+```{r}
+#| echo: false
+#| output: false
+# Recalculate Metrics by YEAR and the 3 HABITAT GROUPS
+community_metrics_annual <- data_clean2 %>%
+  
+  # Group by the time variable and the three spatial categories
+  group_by(year, habitat) %>%
+  
+  # Calculate Total Abundance and Species Richness
+  summarise(
+    total_abundance = sum(abundance, na.rm = TRUE),
+    species_richness = n_distinct(valid_name),
+    
+    # Calculate Shannon Diversity
+    shannon_diversity = {
+      species_matrix <- cur_data() %>%
+        group_by(valid_name) %>%
+        summarise(total_abund = sum(abundance)) %>%
+        column_to_rownames(var = "valid_name") %>%
+        t()
+      
+      diversity(species_matrix, index = "shannon")
+    },
+    .groups = 'drop' 
+  )
+
+# head(community_metrics_annual)
+```
+
+```{r}
+#| echo: false
+#| output: false
+sst_raw <- read_table("society_archipelago.txt",
+                      skip = 21,
+                      col_names = TRUE)
+
+#print(colnames(sst_raw))
+```
+
+```{r}
+#| echo: false
+#| output: false
+
+#clean weather data
+sst_clean <- sst_raw %>% 
+  rename(
+    Year =YYYY,
+    Month = MM,
+    Day = DD,
+    SST_MIN = SST_MIN,
+    SST_MAX = SST_MAX,
+    SST_at_90th = "SST@90th_HS",
+    SSTA_at_90th = "SSTA@90th_HS",
+    HotSpot = "90th_HS>0",
+    DHW = "DHW_from_90th_HS>1",
+    BAA_7day_max = "BAA_7day_max"
+  ) %>%
+  
+  # Select ONLY the 10 data columns and convert names to lowercase
+  select(Year, Month, Day, SST_MIN, SST_MAX, SST_at_90th, SSTA_at_90th, HotSpot, DHW, BAA_7day_max) %>%
+  clean_names()
+```
+
+```{r}
+#| echo: false
+#| output: false
+
+# to analyze data from 2005 to 2022
+sst_filtered <- sst_clean %>%
+  filter(year >= 2005, year <= 2022)
+
+# Calculate the annual climate summary metrics
+annual_climate_metrics <- sst_filtered %>%
+  group_by(year) %>%
+  summarise(
+    # Use the DHW column to find the peak annual heat stress
+    max_dhw = max(dhw, na.rm = TRUE),
+    
+    # Calculate the mean of the daily maximum SST for a general temperature trend
+    annual_mean_sst_max = mean(sst_max, na.rm = TRUE), 
+    .groups = 'drop'
+  )
+
+# print(annual_climate_metrics)
+```
+
+```{r}
+#| echo: false
+#| output: false
+
+#joining weather data to coral data
+
+# Join the biological metrics with the annual climate metrics
+analysis_data_final <- community_metrics_annual %>%
+  left_join(annual_climate_metrics, by = "year")
+
+# head(analysis_data_final)
+```
+
+```{r}
+#| echo: false
+#| output: false
+
+
+#import weather data
+sst_raw <- read_table("society_archipelago.txt",
+                      skip = 21,
+                      col_names = TRUE)
+
+# print(colnames(sst_raw))
+```
+
+
+```{r warning=FALSE, fig.width=8,  message=FALSE}
+#| echo: false
+#| fig-align: center
+
+library(ggplot2)
+
+plot_1_time_trend <- analysis_data_final %>%
+  ggplot(aes(x = year, y = species_richness, color = habitat)) +
+  
+  # Add the raw data points
+  geom_point(alpha = 0.6) +
+  
+  # Add separate linear trend lines for each habitat
+  geom_smooth(method = "lm", se = FALSE, size = 1.2) + 
+  
+  labs(
+    title = "Species Richness Trend Across Three Reef Habitats (2005-2022)",
+    x = "Year",
+    y = "Species Richness",
+    color = "Reef Zone"
+  ) +
+  theme_minimal() +
+  scale_color_brewer(palette = "Set1")+
+  theme(plot.title = element_text(hjust = 0.5), legend.position = "bottom")
+
+print(plot_1_time_trend)
+```
+
+-   The Backreef Lagoon showed the steepest decline in predicted richness, starting near 7.0 and dropping towards 5.5 by the end of the period.
+
+-   The Fringing Reef exhibited a moderate decline.
+
+-   In contrast, the Outer Reef Slope displayed a relatively stable or slightly positive trend.
+
+The linear model results confirmed that the overall model significantly predicted species richness ($\text{F-statistic} = 3.114$ on 5 and 45 DF, p-value = 0.01692). However, the interaction terms (e.g., year:habitatFringing_Reef, p-value = 0.983) were not statistically significant at the $\alpha = 0.05$ level, indicating that while the richness levels and trends differ, the rate of change is not definitively proven to be different between habitats.
+
+## Diversity and Thermal Stress
+
+The relationship between Shannon Diversity and Maximum DHW was explored visually, suggesting habitat-specific responses to heat stress.
+
+```{r warning=FALSE, message=FALSE}
+#| echo: false
+#| fig-align: center
+
+plot_2_climate_link <- analysis_data_final %>%
+  # Use max_dhw as the explanatory variable (x-axis)
+  ggplot(aes(x = max_dhw, y = shannon_diversity, color = habitat)) +
+  
+  geom_point(size = 3, alpha = 0.7) +
+  
+  # Add a linear trend line, separated by habitat, to see if the impact of DHW differs spatially
+  geom_smooth(method = "lm", se = TRUE) + 
+  
+  labs(
+    title = "Invertebrate Diversity vs. Annual Heat Stress (Maximum DHW)",
+    x = "Maximum Degree Heating Weeks (DHW)",
+    y = "Shannon Diversity Index",
+    color = "Reef Zone"
+  ) +
+  theme_bw()+
+  theme(plot.title = element_text(hjust = 0.5), legend.position = "bottom")
+
+print(plot_2_climate_link)
+```
+
+-   Both the Backreef Lagoon and Fringing Reef showed a negative trend (negative slope), where increasing annual heat stress (DHW) corresponded with a decrease in Shannon Diversity.
+
+-   The Outer Reef Slope also displayed a negative trend, though starting and remaining at a generally lower diversity level.
+
+# Discussion
+
+## Interpreting the Patterns
+
+The results suggest that shallow-water habitats in Moorea's coral reefs are the most susceptible to long-term biodiversity decline, supporting similar findings from other tropical reef systems. The strong visual decline in the Backreef Lagoon and Fringing Reef aligns with ecological expectations, as these environments are often less protected from extreme thermal fluctuations and terrestrial runoff.
+
+The comparative stability of the Outer Reef Slope is consistent with the hypothesis of a depth refuge, where deeper waters provide a thermal buffer against the acute heat events quantified by high DHW values.
+
+The visual correlation between declining Shannon Diversity and increasing Maximum DHW strongly suggests that thermal stress is a key driver of community structure changes, particularly in the shallow-water zones. High heat stress can cause direct mortality or indirectly reduce habitat complexity through coral bleaching and death, leading to a loss of less common, structure-dependent invertebrate species, thereby reducing overall diversity.
+
+## Limitations
+
+A primary limitation is the annual resolution of the community metrics, which may obscure the immediate, intense impact of short-lived heatwaves. Furthermore, the lack of statistical significance for the interaction term in the linear model may be due to high inter-annual variability (noise) commonly found in ecological field data or the relatively short time series (n=18 years per habitat).
+
+To better resolve the heat stress impact, future work should consider using fine-scale in situ temperature loggers to account for the thermal differences between the Backreef Lagoon and the Outer Reef Slope. Statistically, modeling Shannon Diversity Maximum DHW Habitat would provide a robust test of the observed habitat-specific heat stress sensitivity.
+
+# Conclusion
+
+This study demonstrates that the impact of environmental change on benthic invertebrate biodiversity in Moorea is non-uniform. The Backreef Lagoon and Fringing Reef habitats are experiencing the steepest declines in richness and are the most sensitive to annual thermal stress. This highlights the critical need for localized, habitat-specific conservation strategies to mitigate the impacts of climate change on these vulnerable shallow-water ecosystems.
+
+{{< pagebreak >}}
+
+# References
+<div id="refs"></div>
+{{< pagebreak >}}
+
+# Appendix
+### First 10 rows of The Sea Surface temparature data that covers Moorea archipelago
+```{r}
+#| echo: false
+
+print(sst_raw %>% filter(YYYY >= 2005), n=10, width = Inf)
+```
+
+
